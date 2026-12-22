@@ -19,30 +19,134 @@ html, body, #root {
   font-weight: 700;
 }
 
-.toolbar {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  z-index: 1;
-  background: white;
-  padding: 8px 12px;
-  border-radius: 8px;
-  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.3);
-  font-size: 14px;
+/* A large invisible tap area with a small dot inside */
+.stop-marker {
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
 }
 
-.stop-marker {
+.stop-marker::after {
+  content: "";
   width: 12px;
   height: 12px;
   border-radius: 50%;
   background: #1d4ed8;
   border: 2px solid white;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+
+.toolbar {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 3;
+  width: 260px;
+  background: white;
+  color: #222;
+  padding: 10px 12px;
+  border-radius: 8px;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.3);
+  font-size: 14px;
+}
+
+.toolbar button,
+.toolbar select,
+.maplibregl-popup-content button {
+  min-height: 36px;
+  padding: 4px 12px;
+  margin-top: 6px;
+  font-size: 14px;
   cursor: pointer;
 }
 
-.toolbar button {
-  margin-top: 6px;
-  padding: 4px 10px;
+.locate {
+  position: absolute;
+  right: 10px;
+  bottom: 44px;
+  z-index: 1;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 50%;
+  background: white;
+  color: #1a73e8;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.3);
   cursor: pointer;
+}
+
+.note {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #555;
+}
+
+.panel-toggle {
+  display: none;
+}
+
+.maplibregl-popup {
+  z-index: 2;
+}
+
+.maplibregl-popup-content {
+  max-height: 45vh;
+  overflow-y: auto;
+  color: #222;
+}
+
+@media (max-width: 600px) {
+  .toolbar {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    max-height: 65%;
+    overflow-y: auto;
+    border-radius: 16px 16px 0 0;
+    padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .panel-toggle {
+    display: block;
+    width: 100%;
+    margin-top: 0;
+  }
+
+  .panel-body {
+    display: none;
+    margin-top: 8px;
+  }
+
+  .toolbar.open .panel-body {
+    display: block;
+  }
+
+  .toolbar button,
+  .toolbar select,
+  .maplibregl-popup-content button {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .locate {
+    bottom: calc(140px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .toolbar.open ~ .locate {
+    display: none;
+  }
+
+  /* keep the map credits above the closed panel */
+  .maplibregl-ctrl-bottom-right {
+    bottom: calc(100px + env(safe-area-inset-bottom, 0px));
+  }
 }

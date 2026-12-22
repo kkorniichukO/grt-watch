@@ -77,6 +77,7 @@ export default function App() {
 
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [route, setRoute] = useState("all");
+  const [panelOpen, setPanelOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [feedNote, setFeedNote] = useState<string | null>(null);
@@ -153,7 +154,7 @@ export default function App() {
         setStatus(
           data.truncated
             ? "Showing the first 400 stops. Zoom in for more."
-            : `${data.stops.length} stops in view`
+            : null
         );
       } catch {
         if (myRequest === requestId) setStatus("Couldn't load stops. Is the server running?");
@@ -322,6 +323,7 @@ export default function App() {
   function openFavourite(stop: Stop) {
     const map = mapRef.current;
     if (!map) return;
+    setPanelOpen(false); // get the panel out of the way on phones
     favPopupRef.current?.remove();
 
     map.flyTo({ center: [stop.lon, stop.lat], zoom: 16 });
@@ -340,7 +342,13 @@ export default function App() {
 
   return (
     <div style={{ position: "relative", height: "100%" }}>
-      <div className="toolbar" style={{ width: 240 }}>
+      <div className={panelOpen ? "toolbar open" : "toolbar"}>
+        <button className="panel-toggle" onClick={() => setPanelOpen(!panelOpen)}>
+          {panelOpen ? "Hide menu" : "Routes and favourites"}
+        </button>
+        {feedNote && <div className="note">{feedNote}</div>}
+        {error && <div style={{ color: "#b00020" }}>{error}</div>}
+        <div className="panel-body">
         <label>
           Route:{" "}
           <select value={route} onChange={(e) => setRoute(e.target.value)}>
@@ -352,16 +360,17 @@ export default function App() {
             ))}
           </select>
         </label>
-        <div>
-          <button onClick={findNearMe}>Go to my location</button>
-        </div>
         {status && <div style={{ marginTop: 6 }}>{status}</div>}
-        {feedNote && (
-          <div style={{ marginTop: 6, fontSize: 12, color: "#555" }}>{feedNote}</div>
-        )}
-        {error && <div style={{ color: "#b00020", marginTop: 6 }}>{error}</div>}
         <FavouritesPanel onSelect={openFavourite} />
+        </div>
       </div>
+      <button className="locate" onClick={findNearMe} aria-label="Go to my location" title="Go to my location">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <circle cx="12" cy="12" r="7" />
+          <circle cx="12" cy="12" r="3" fill="currentColor" />
+          <path d="M12 1v4M12 19v4M1 12h4M19 12h4" />
+        </svg>
+      </button>
       <div ref={mapContainer} style={{ height: "100%" }} />
     </div>
   );

@@ -1,4 +1,5 @@
-export const API = "http://localhost:3001/api";
+// Uses the same host as the page, so it also works from your phone
+export const API = "/api";
 
 // Leave empty to use today's date and time.
 // For testing at odd hours, use: "?time=08:00"
