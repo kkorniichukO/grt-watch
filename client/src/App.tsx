@@ -2,6 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import "maplibre-gl/dist/maplibre-gl.css";
+import FavouritesPanel from "./FavouritesPanel";
+import {
+  API,
+  getDepartures,
+  isFavourite,
+  toggleFavourite,
+  type Stop,
+} from "./favourites";
 
 // MapLibre 6 needs to be told where its tile-parsing worker lives
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
@@ -14,60 +22,38 @@ type Vehicle = {
   bearing: number | null;
 };
 
-type Stop = {
-  id: string;
-  code: string;
-  name: string;
-  lat: number;
-  lon: number;
-};
-
-type Departure = {
-  route: string;
-  headsign: string;
-  time: string;
-  inMinutes: number;
-};
-
-type DeparturesResponse = {
-  noService: boolean;
-  coverage: { first: string; last: string };
-  departures: Departure[];
-};
-
-const API = "http://localhost:3001/api";
 const POLL_MS = 5000;
 const WATERLOO: [number, number] = [-80.5204, 43.4643]; // [lon, lat]
 const MIN_STOP_ZOOM = 14; // stops only load when zoomed in this far
 
-// Leave empty to use today's date and time.
-// For testing at odd hours, use: "?time=08:00"
-const DEPARTURES_QUERY = "";
-
 async function fillPopup(stop: Stop, box: HTMLElement) {
-  box.replaceChildren();
   const title = document.createElement("strong");
   title.textContent = `${stop.name} (#${stop.id})`;
+
+  const star = document.createElement("button");
+  const label = () => (isFavourite(stop.id) ? "★ Saved" : "☆ Save");
+  star.textContent = label();
+  star.style.cssText = "display:block;margin-top:6px;cursor:pointer";
+  star.onclick = () => {
+    toggleFavourite(stop);
+    star.textContent = label();
+  };
+
   const body = document.createElement("div");
   body.style.marginTop = "6px";
   body.textContent = "Loading departures...";
-  box.append(title, body);
+  box.replaceChildren(title, star, body);
 
   try {
-    const res = await fetch(
-      `${API}/stops/${encodeURIComponent(stop.id)}/departures${DEPARTURES_QUERY}`
-    );
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data: DeparturesResponse = await res.json();
+    const data = await getDepartures(stop.id);
     body.replaceChildren();
-
     if (data.departures.length === 0) {
       body.textContent = data.noService
         ? `No schedule data for today (the loaded data covers ${data.coverage.first} to ${data.coverage.last}).`
         : "No more scheduled departures today.";
       return;
     }
-    for (const d of data.departures) {
+    for (const d of data.departures.slice(0, 5)) {
       const row = document.createElement("div");
       row.textContent = `${d.time}  ·  ${d.route} ${d.headsign}  (${d.inMinutes} min)`;
       body.appendChild(row);
@@ -87,6 +73,7 @@ export default function App() {
   const markersRef = useRef<Map<string, maplibregl.Marker>>(new Map());
   const stopMarkersRef = useRef<Map<string, maplibregl.Marker>>(new Map());
   const youMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const favPopupRef = useRef<maplibregl.Popup | null>(null);
 
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [route, setRoute] = useState("all");
@@ -105,24 +92,21 @@ export default function App() {
     });
     map.addControl(new maplibregl.NavigationControl(), "top-right");
 
-    // Keep only road-name labels; hide shops, parks, churches, towns, etc.
+    // Keep only road-name labels
     map.on("load", () => {
-      const layers = map.getStyle().layers ?? [];
-      const keep =
-        /(road|highway|street).*(name|label)|(name|label).*(road|highway|street)/i;
-      for (const layer of layers) {
+      const keep = /(road|highway|street).*(name|label)|(name|label).*(road|highway|street)/i;
+      for (const layer of map.getStyle().layers ?? []) {
         if (layer.type === "symbol" && !keep.test(layer.id)) {
           map.setLayoutProperty(layer.id, "visibility", "none");
         }
       }
     });
 
-    // Load the stops inside the current view (only when zoomed in)
     let requestId = 0;
     async function loadStopsInView() {
       const stopMarkers = stopMarkersRef.current;
-
       if (map.getZoom() < MIN_STOP_ZOOM) {
+        requestId++;
         stopMarkers.forEach((m) => m.remove());
         stopMarkers.clear();
         setStatus("Zoom in to see stops");
@@ -142,11 +126,9 @@ export default function App() {
         const res = await fetch(`${API}/stops/bbox?${params}`);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data: { stops: Stop[]; truncated: boolean } = await res.json();
-        if (myRequest !== requestId) return; // a newer request replaced this one
+        if (myRequest !== requestId) return;
 
         const keepIds = new Set(data.stops.map((s) => s.id));
-
-        // remove markers that left the view
         for (const [id, marker] of stopMarkers) {
           if (!keepIds.has(id)) {
             marker.remove();
@@ -154,16 +136,12 @@ export default function App() {
           }
         }
 
-        // add markers for new stops
         for (const s of data.stops) {
           if (stopMarkers.has(s.id)) continue;
           const el = document.createElement("div");
           el.className = "stop-marker";
           const box = document.createElement("div");
-          const popup = new maplibregl.Popup({
-            offset: 12,
-            maxWidth: "280px",
-          }).setDOMContent(box);
+          const popup = new maplibregl.Popup({ offset: 12, maxWidth: "280px" }).setDOMContent(box);
           popup.on("open", () => fillPopup(s, box));
           const marker = new maplibregl.Marker({ element: el })
             .setLngLat([s.lon, s.lat])
@@ -178,13 +156,10 @@ export default function App() {
             : `${data.stops.length} stops in view`
         );
       } catch {
-        if (myRequest === requestId) {
-          setStatus("Couldn't load stops. Is the server running?");
-        }
+        if (myRequest === requestId) setStatus("Couldn't load stops. Is the server running?");
       }
     }
 
-    // Wait a moment after the map stops moving, so we don't spam the server
     let timer: number | undefined;
     const scheduleLoad = () => {
       window.clearTimeout(timer);
@@ -217,18 +192,9 @@ export default function App() {
         } else if (!data.feedTimestamp) {
           setFeedNote("Waiting for live data...");
         } else {
-          const ageMin = Math.round(
-            (Date.now() / 1000 - data.feedTimestamp) / 60
-          );
-          setFeedNote(
-            ageMin > 5
-              ? `Live feed is ${
-                  ageMin >= 120
-                    ? Math.round(ageMin / 60) + " hours"
-                    : ageMin + " min"
-                } old, so no buses are shown`
-              : "Live"
-          );
+          const ageMin = Math.round((Date.now() / 1000 - data.feedTimestamp) / 60);
+          const age = ageMin >= 120 ? `${Math.round(ageMin / 60)} hours` : `${ageMin} min`;
+          setFeedNote(ageMin > 5 ? `Live feed is ${age} old, so no buses are shown` : "Live");
         }
         setError(null);
       } catch {
@@ -245,9 +211,7 @@ export default function App() {
     const map = mapRef.current;
     if (!map) return;
 
-    const visible = vehicles.filter(
-      (v) => route === "all" || v.routeId === route
-    );
+    const visible = vehicles.filter((v) => route === "all" || v.routeId === route);
     const visibleIds = new Set(visible.map((v) => v.id));
 
     for (const [id, marker] of markersRef.current) {
@@ -284,12 +248,9 @@ export default function App() {
       let shapes: number[][][] = [];
       if (route !== "all") {
         try {
-          const res = await fetch(
-            `${API}/routes/${encodeURIComponent(route)}/shapes`
-          );
+          const res = await fetch(`${API}/routes/${encodeURIComponent(route)}/shapes`);
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          const data: { shapes: number[][][] } = await res.json();
-          shapes = data.shapes;
+          shapes = (await res.json()).shapes;
         } catch (err) {
           console.error("Route shape request failed:", err);
         }
@@ -306,9 +267,7 @@ export default function App() {
       };
 
       const apply = () => {
-        const src = map.getSource("route-line") as
-          | maplibregl.GeoJSONSource
-          | undefined;
+        const src = map.getSource("route-line") as maplibregl.GeoJSONSource | undefined;
         if (src) {
           src.setData(collection);
           return;
@@ -319,18 +278,13 @@ export default function App() {
           type: "line",
           source: "route-line",
           layout: { "line-join": "round", "line-cap": "round" },
-          paint: {
-            "line-color": "#d62828",
-            "line-width": 4,
-            "line-opacity": 0.7,
-          },
+          paint: { "line-color": "#d62828", "line-width": 4, "line-opacity": 0.7 },
         });
       };
 
       try {
         apply();
       } catch {
-        // style not ready yet: try again when the map is idle
         map.once("idle", () => {
           if (!cancelled) apply();
         });
@@ -343,7 +297,6 @@ export default function App() {
     };
   }, [route]);
 
-  // Move the map to the user's location. Stops load by themselves afterwards.
   function findNearMe() {
     setStatus("Finding your location...");
     if (!navigator.geolocation) {
@@ -365,13 +318,29 @@ export default function App() {
     );
   }
 
+  // Fly to a saved stop and open its schedule
+  function openFavourite(stop: Stop) {
+    const map = mapRef.current;
+    if (!map) return;
+    favPopupRef.current?.remove();
+
+    map.flyTo({ center: [stop.lon, stop.lat], zoom: 16 });
+
+    const box = document.createElement("div");
+    favPopupRef.current = new maplibregl.Popup({ offset: 12, maxWidth: "280px" })
+      .setLngLat([stop.lon, stop.lat])
+      .setDOMContent(box)
+      .addTo(map);
+    fillPopup(stop, box);
+  }
+
   const routes = (
     [...new Set(vehicles.map((v) => v.routeId).filter(Boolean))] as string[]
   ).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 
   return (
     <div style={{ position: "relative", height: "100%" }}>
-      <div className="toolbar">
+      <div className="toolbar" style={{ width: 240 }}>
         <label>
           Route:{" "}
           <select value={route} onChange={(e) => setRoute(e.target.value)}>
@@ -388,11 +357,10 @@ export default function App() {
         </div>
         {status && <div style={{ marginTop: 6 }}>{status}</div>}
         {feedNote && (
-          <div style={{ marginTop: 6, fontSize: 12, color: "#555" }}>
-            {feedNote}
-          </div>
+          <div style={{ marginTop: 6, fontSize: 12, color: "#555" }}>{feedNote}</div>
         )}
         {error && <div style={{ color: "#b00020", marginTop: 6 }}>{error}</div>}
+        <FavouritesPanel onSelect={openFavourite} />
       </div>
       <div ref={mapContainer} style={{ height: "100%" }} />
     </div>
