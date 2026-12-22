@@ -58,10 +58,6 @@ async function fillPopup(stop: Stop, box: HTMLElement) {
       row.textContent = `${d.time}  ·  ${d.route} ${d.headsign}  (${d.inMinutes} min)`;
       body.appendChild(row);
     }
-    const note = document.createElement("div");
-    note.style.cssText = "margin-top:6px;font-size:11px;color:#666";
-    note.textContent = "Scheduled times, not live";
-    body.appendChild(note);
   } catch {
     body.textContent = "Couldn't load departures.";
   }
