@@ -103,7 +103,7 @@ let schedule: Schedule | null = null;
 try{
     schedule = loadSchedule();
     console.log(
-        `Loaded schedule: ${schedule.routes.size} trips, service dates ${schedule.firstDate}-${schedule.lastDate}`
+        `Loaded schedule: ${schedule.trips.size} trips, service dates ${schedule.firstDate}-${schedule.lastDate}`
     );
 } catch (err){
     console.warn("Could not load schedule files.", err);
