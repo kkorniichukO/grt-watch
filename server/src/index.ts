@@ -8,8 +8,8 @@ import { fetchBuffer } from "./grtFetch.js";
 import { truncateSync } from "fs";
 
 const VEHICLES_URL =
-  "https://webapps.regionofwaterloo.ca/api/grt-routes/api/vehiclepositions/2";
-const USE_MOCK = true; // set to false to use the real GRT feed
+  "https://webapps.regionofwaterloo.ca/api/grt-routes/api/vehiclepositions/1";
+const USE_MOCK = false; // set to false to use the real GRT feed
 const POLL_MS = USE_MOCK ? 3_000 : 15_000;
 const PORT = 3001;
 
