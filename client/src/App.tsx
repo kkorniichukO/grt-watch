@@ -55,7 +55,7 @@ async function fillPopup(stop: Stop, box: HTMLElement) {
     }
     for (const d of data.departures.slice(0, 5)) {
       const row = document.createElement("div");
-      row.textContent = `${d.time}  ·  ${d.route} ${d.headsign}  (${d.inMinutes} min)`;
+      row.textContent = `${d.time}  ·  ${d.route} ${d.headsign}  (${d.inMinutes} min)${d.live ? "  ● live" : ""}`;
       body.appendChild(row);
     }
   } catch {

@@ -18,7 +18,7 @@ function NextBuses({ stopId }: { stopId: string }) {
         if (cancelled) return;
         const next = data.departures
           .slice(0, 2)
-          .map((d) => `${d.route} in ${d.inMinutes} min`)
+          .map((d: any) => `${d.route} in ${d.inMinutes} min${d.live ? " ●" : ""}`)
           .join(", ");
         setText(next || (data.noService ? "No schedule for today" : "No more buses today"));
       } catch {

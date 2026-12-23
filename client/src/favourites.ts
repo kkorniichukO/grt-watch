@@ -1,5 +1,5 @@
 // Uses the same host as the page, so it also works from your phone
-export const API = "/api";
+export const API = `http://${window.location.hostname}:3001/api`;
 
 // Leave empty to use today's date and time.
 // For testing at odd hours, use: "?time=08:00"
@@ -16,7 +16,7 @@ export type Stop = {
 export type DeparturesResponse = {
   noService: boolean;
   coverage: { first: string; last: string };
-  departures: { route: string; headsign: string; time: string; inMinutes: number }[];
+  departures: { route: string; headsign: string; time: string; inMinutes: number; live: boolean }[];
 };
 
 export async function getDepartures(stopId: string): Promise<DeparturesResponse> {

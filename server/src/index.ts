@@ -7,6 +7,7 @@ import { loadSchedule, departuresAt, toSeconds, type Schedule } from "./schedule
 import { loadRoutePaths, simulateBuses, type RoutePath } from "./shapes.js";
 import { fetchBuffer } from "./grtFetch.js";
 import { updateGtfs } from "./updateGtfs.js";
+import { liveUpdates, refreshTripUpdates } from "./live.js";
 
 const VEHICLES_URL = "https://webapps.regionofwaterloo.ca/api/grt-routes/api/vehiclepositions/1";
 const USE_MOCK = false;
@@ -164,7 +165,14 @@ app.get("/api/stops/:id/departures", (req, res) => {
     date,
     noService: !schedule.services.get(date)?.size,
     coverage: { first: schedule.firstDate, last: schedule.lastDate },
-    departures: departuresAt(schedule, stopId, date, nowSec),
+    // live predictions only make sense for "right now"
+    departures: departuresAt(
+      schedule,
+      stopId,
+      date,
+      nowSec,
+      dateParam || timeParam ? new Map() : liveUpdates()
+    ),
   });
 });
 
@@ -177,4 +185,6 @@ app.listen(PORT, async () => {
   setInterval(refreshSchedule, 24 * 60 * 60 * 1000);
   refreshVehicles();
   setInterval(refreshVehicles, POLL_MS);
+  refreshTripUpdates();
+  setInterval(refreshTripUpdates, 30_000);
 });
